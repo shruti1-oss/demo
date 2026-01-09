@@ -1,221 +1,183 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import './TestCreation.css'
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { apiClient } from '../services/api';
+import '../pages/TestCreation.css';
 
-export default function TestCreation() {
-  const navigate = useNavigate()
+export default function TestCreation({ token, user, onLogout }) {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    testName: '',
-    subject: '',
-    duration: '',
-    totalQuestions: '',
-    instructions: ''
-  })
-  const [testId, setTestId] = useState(null)
-  const [copied, setCopied] = useState(false)
+    title: '',
+    description: '',
+    duration: 60,
+    settings: {
+      allowTabSwitch: false,
+      allowCopyPaste: false,
+      requireCamera: true,
+      requireFaceDetection: true,
+    },
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const generateTestId = () => {
-    return 'TST-' + Math.random().toString(36).substr(2, 9).toUpperCase()
-  }
-
-  const handleChange = (e) => {
-    const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
-  }
-
-  const handleCreateTest = (e) => {
-    e.preventDefault()
-    
-    // Validation
-    if (!formData.testName || !formData.subject || !formData.duration || !formData.totalQuestions) {
-      alert('Please fill all required fields')
-      return
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    if (name.startsWith('settings_')) {
+      const settingName = name.replace('settings_', '');
+      setFormData(prev => ({
+        ...prev,
+        settings: { ...prev.settings, [settingName]: checked },
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: type === 'number' ? parseInt(value) : value,
+      }));
     }
+  };
 
-    // Generate test ID
-    const newTestId = generateTestId()
-    
-    // Save test data to localStorage
-    const tests = JSON.parse(localStorage.getItem('tests') || '[]')
-    const newTest = {
-      id: newTestId,
-      ...formData,
-      createdAt: new Date().toLocaleString(),
-      students: []
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      const response = await apiClient.createTest(token, formData);
+      if (response.test) {
+        navigate('/');
+      } else {
+        setError(response.message || 'Failed to create test');
+      }
+    } catch (err) {
+      setError('Failed to create test. Please try again.');
+    } finally {
+      setLoading(false);
     }
-    tests.push(newTest)
-    localStorage.setItem('tests', JSON.stringify(tests))
-
-    setTestId(newTestId)
-  }
-
-  const handleCopyTestId = () => {
-    navigator.clipboard.writeText(testId)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  const handleStartTest = () => {
-    navigate(`/dashboard/${testId}`, { state: { testData: formData } })
-  }
-
-  const handleBackToTests = () => {
-    navigate('/')
-  }
-
-  if (testId) {
-    return (
-      <div className="test-creation-container">
-        <button className="back-btn" onClick={handleBackToTests}>← Back to Tests</button>
-        
-        <div className="success-card">
-          <div className="success-icon">✓</div>
-          <h2>Test Created Successfully!</h2>
-          
-          <div className="test-id-section">
-            <p className="label">Share this Test ID with students:</p>
-            <div className="test-id-display">
-              <code>{testId}</code>
-              <button 
-                className="copy-btn" 
-                onClick={handleCopyTestId}
-              >
-                {copied ? '✓ Copied!' : 'Copy'}
-              </button>
-            </div>
-          </div>
-
-          <div className="test-details">
-            <h3>Test Details</h3>
-            <div className="details-grid">
-              <div className="detail-item">
-                <label>Test Name:</label>
-                <span>{formData.testName}</span>
-              </div>
-              <div className="detail-item">
-                <label>Subject:</label>
-                <span>{formData.subject}</span>
-              </div>
-              <div className="detail-item">
-                <label>Duration:</label>
-                <span>{formData.duration} minutes</span>
-              </div>
-              <div className="detail-item">
-                <label>Total Questions:</label>
-                <span>{formData.totalQuestions}</span>
-              </div>
-            </div>
-            
-            {formData.instructions && (
-              <div className="instructions">
-                <label>Instructions:</label>
-                <p>{formData.instructions}</p>
-              </div>
-            )}
-          </div>
-
-          <div className="action-buttons">
-            <button className="btn btn-primary" onClick={handleStartTest}>
-              Start Proctoring Now
-            </button>
-            <button className="btn btn-secondary" onClick={handleBackToTests}>
-              Create Another Test
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
+  };
 
   return (
     <div className="test-creation-container">
-      <button className="back-btn" onClick={handleBackToTests}>← Back to Tests</button>
-      
-      <div className="creation-card">
-        <div className="header">
-          <h1>Create New Test</h1>
-          <p>Set up your exam and get a unique Test ID to share with students</p>
+      <nav className="navbar">
+        <h1>SentinelAI Proctor</h1>
+        <div className="nav-actions">
+          <span>{user.name}</span>
+          <button onClick={() => { onLogout(); navigate('/login'); }}>Logout</button>
         </div>
+      </nav>
 
-        <form onSubmit={handleCreateTest}>
-          <div className="form-group">
-            <label htmlFor="testName">Test Name *</label>
-            <input
-              type="text"
-              id="testName"
-              name="testName"
-              placeholder="e.g., Data Structures Final Exam"
-              value={formData.testName}
-              onChange={handleChange}
-              required
-            />
+      <div className="creation-form-wrapper">
+        <div className="form-container">
+          <div className="form-header">
+            <h2>Create New Test</h2>
+            <p>Configure your exam with security settings</p>
           </div>
 
-          <div className="form-row">
+          {error && <div className="error-message">{error}</div>}
+
+          <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label htmlFor="subject">Subject/Course *</label>
+              <label>Test Title *</label>
               <input
                 type="text"
-                id="subject"
-                name="subject"
-                placeholder="e.g., Computer Science"
-                value={formData.subject}
-                onChange={handleChange}
+                name="title"
+                value={formData.title}
+                onChange={handleInputChange}
+                placeholder="e.g., Midterm Exam - Biology 101"
                 required
               />
             </div>
 
             <div className="form-group">
-              <label htmlFor="duration">Duration (minutes) *</label>
-              <input
-                type="number"
-                id="duration"
-                name="duration"
-                placeholder="e.g., 120"
-                value={formData.duration}
-                onChange={handleChange}
-                required
-                min="1"
-              />
-            </div>
-          </div>
-
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="totalQuestions">Total Questions *</label>
-              <input
-                type="number"
-                id="totalQuestions"
-                name="totalQuestions"
-                placeholder="e.g., 50"
-                value={formData.totalQuestions}
-                onChange={handleChange}
-                required
-                min="1"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="instructions">Instructions (Optional)</label>
+              <label>Description</label>
               <textarea
-                id="instructions"
-                name="instructions"
-                placeholder="Special instructions for students..."
-                value={formData.instructions}
-                onChange={handleChange}
+                name="description"
+                value={formData.description}
+                onChange={handleInputChange}
+                placeholder="Provide test details, instructions, or any relevant information"
                 rows="4"
-              ></textarea>
+              />
             </div>
-          </div>
 
-          <button type="submit" className="btn btn-primary btn-large">
-            Create Test & Get Test ID
-          </button>
-        </form>
+            <div className="form-group">
+              <label>Duration (minutes) *</label>
+              <input
+                type="number"
+                name="duration"
+                value={formData.duration}
+                onChange={handleInputChange}
+                min="1"
+                max="480"
+                required
+              />
+              <small>Maximum 8 hours (480 minutes)</small>
+            </div>
+
+            <div className="settings-section">
+              <h3>Security Settings</h3>
+
+              <div className="checkbox-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    name="settings_allowTabSwitch"
+                    checked={formData.settings.allowTabSwitch}
+                    onChange={handleInputChange}
+                  />
+                  <span>Allow Tab Switching</span>
+                </label>
+                <small>If disabled, students cannot switch to other tabs</small>
+              </div>
+
+              <div className="checkbox-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    name="settings_allowCopyPaste"
+                    checked={formData.settings.allowCopyPaste}
+                    onChange={handleInputChange}
+                  />
+                  <span>Allow Copy/Paste</span>
+                </label>
+                <small>If disabled, copy and paste operations are blocked</small>
+              </div>
+
+              <div className="checkbox-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    name="settings_requireCamera"
+                    checked={formData.settings.requireCamera}
+                    onChange={handleInputChange}
+                  />
+                  <span>Require Camera</span>
+                </label>
+                <small>Students must have a camera connected</small>
+              </div>
+
+              <div className="checkbox-group">
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    name="settings_requireFaceDetection"
+                    checked={formData.settings.requireFaceDetection}
+                    onChange={handleInputChange}
+                  />
+                  <span>Require Face Detection</span>
+                </label>
+                <small>Continuously monitor student's face during exam</small>
+              </div>
+            </div>
+
+            <div className="form-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => navigate('/')}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                {loading ? 'Creating Test...' : 'Create Test'}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
-  )
+  );
 }
